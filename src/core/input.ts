@@ -2,8 +2,17 @@ import { z } from "zod";
 
 const nonblank = z.string().refine(value => value.trim() !== "", "空欄にはできません");
 const key = z.string().regex(/^[a-zA-Z][a-zA-Z0-9_-]*$/);
-export const CategoriesSchema = z.record(key, nonblank);
-export const TermsSchema = z.record(nonblank.regex(/^[^\[\]\r\n]+$/), nonblank);
+
+// z.record は __proto__ を検査前に除く。JSON の全項目を検査し、自前のプロパティとして復元する。
+function dictionary(keys: z.ZodString) {
+  return z.custom<Record<string, unknown>>(z.util.isPlainObject)
+    .transform(value => new Map(Object.entries(value)))
+    .pipe(z.map(keys, nonblank))
+    .transform(entries => Object.fromEntries(entries));
+}
+
+export const CategoriesSchema = dictionary(key);
+export const TermsSchema = dictionary(nonblank.regex(/^[^\[\]\r\n]+$/));
 export type Categories = z.infer<typeof CategoriesSchema>;
 export type Terms = z.infer<typeof TermsSchema>;
 

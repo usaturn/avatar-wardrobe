@@ -8,7 +8,7 @@ import { build } from "esbuild";
 import sharp from "sharp";
 import {
   CategoriesSchema, FilterSchema, ImageMapSchema, ImportRowSchema, PhotoRowSchema,
-  ProductSchema, PublicIndexSchema, TermsSchema,
+  ProductSchema, PublicIndexSchema, splitCaption, TermsSchema,
 } from "../../src/core/index.ts";
 import { loadConfig } from "../../src/core/node.ts";
 
@@ -69,6 +69,26 @@ test("公開用の例を JSON にして読み戻し、管理用の情報が混�
   const products = [{ ...index.products[0], version: "private" }];
   assert.throws(() => PublicIndexSchema.parse({ ...index, photos }));
   assert.throws(() => PublicIndexSchema.parse({ ...index, products }));
+});
+
+test("用語参照から公開辞書を引くときも、特別なプロパティ名の説明を失わない", async () => {
+  const { index } = await import("../../samples/examples.ts");
+  const source = JSON.parse('{"__proto__":"原型","constructor":"組み立て","夜光糸":"光る糸"}');
+  const terms = TermsSchema.parse(source);
+  const published = PublicIndexSchema.parse(JSON.parse(JSON.stringify({ ...index, terms })));
+  for (const [name, explanation] of Object.entries(source)) {
+    const [ref] = splitCaption("[[" + name + "]]");
+    assert.ok(ref && typeof ref !== "string");
+    assert.equal(published.terms[ref.term], explanation);
+  }
+  assert.equal(Object.getPrototypeOf(published.terms), Object.prototype);
+});
+
+test("辞書の特殊なキーにも分類名と説明の制限を適用する", () => {
+  assert.throws(() => CategoriesSchema.parse(JSON.parse('{"__proto__":"無効な分類"}')));
+  assert.throws(() => TermsSchema.parse(JSON.parse('{"__proto__":42}')));
+  assert.throws(() => TermsSchema.parse({ 夜光糸: " " }));
+  assert.throws(() => TermsSchema.parse(["説明"]));
 });
 
 test("共通のブラウザ用エントリを Node API なしでバンドルできる", async () => {
