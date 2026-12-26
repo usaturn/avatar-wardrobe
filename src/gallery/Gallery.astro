@@ -1,0 +1,31 @@
+---
+import type { GalleryProps } from "../core/index.ts";
+import "./gallery.css";
+
+type Props = GalleryProps;
+---
+<section class="wardrobe" data-index-url={Astro.props.indexUrl} aria-label="フォトギャラリー">
+  <p role="status">写真を読み込んでいます…</p>
+</section>
+
+<script>
+  import { PublicIndexSchema } from "../core/index.ts";
+  import { mountGallery } from "./index.ts";
+
+  async function load(root: HTMLElement) {
+    try {
+      const response = await fetch(root.dataset.indexUrl!);
+      if (!response.ok) throw new Error(String(response.status));
+      const index = PublicIndexSchema.parse(await response.json());
+      root.replaceChildren();
+      mountGallery(root, index);
+    } catch {
+      const error = document.createElement("p");
+      error.role = "alert";
+      error.textContent = "写真を読み込めませんでした。ページを再読み込みしてください。";
+      root.replaceChildren(error);
+    }
+  }
+
+  document.querySelectorAll<HTMLElement>(".wardrobe[data-index-url]").forEach(load);
+</script>

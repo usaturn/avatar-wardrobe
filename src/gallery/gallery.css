@@ -1,0 +1,248 @@
+.wardrobe {
+  --ink: #24243c;
+  --accent: #5845b5;
+  --mist: #f1effc;
+  --edge: #e2e1eb;
+  color: var(--ink);
+  font: 1rem/1.65 system-ui, sans-serif;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: clamp(.5rem, 3vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+.wardrobe *,
+.wardrobe *::before,
+.wardrobe *::after {
+  box-sizing: border-box;
+}
+
+.wardrobe button {
+  font: inherit;
+  color: var(--accent);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.wardrobe :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem 1.25rem;
+  align-items: start;
+}
+
+.wardrobe article {
+  min-width: 0;
+}
+
+.wardrobe .wardrobe-zoom {
+  position: relative;
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #f6f5fa;
+}
+
+.wardrobe-zoom img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wardrobe-zoom::after {
+  content: "⤢";
+  position: absolute;
+  right: .65rem;
+  bottom: .65rem;
+  background: #151433aa;
+  color: white;
+  border-radius: 50%;
+  font-size: 1.25rem;
+  line-height: 2rem;
+  width: 2rem;
+}
+
+.wardrobe article > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-block-start: .8rem;
+  font-size: .875rem;
+}
+
+.wardrobe-product {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: var(--mist);
+  padding: .3rem .65rem;
+  border-radius: .65rem;
+  font-weight: 600;
+}
+
+.wardrobe-product a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.wardrobe-product a::after {
+  content: " ↗";
+}
+
+.wardrobe-product a:hover {
+  text-decoration: underline;
+}
+
+.wardrobe article p {
+  margin: .65rem 0 0;
+  white-space: pre-wrap;
+  font-size: .95rem;
+}
+
+.wardrobe p button {
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+}
+
+.wardrobe p span:not([hidden]) {
+  display: block;
+  background: var(--mist);
+  border-left: .2rem solid var(--accent);
+  padding: .5rem .85rem;
+  margin-block: .5rem;
+}
+
+.wardrobe dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 96dvh;
+}
+
+.wardrobe dialog::backdrop {
+  background: #101024e6;
+}
+
+.wardrobe dialog img {
+  display: block;
+  max-width: 96vw;
+  max-height: 85dvh;
+  width: auto;
+  height: auto;
+}
+
+.wardrobe dialog button {
+  display: block;
+  background: white;
+  border-radius: 2rem;
+  padding: .45rem 1rem;
+  margin: .4rem .4rem .8rem auto;
+}
+
+.wardrobe-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .7rem;
+}
+
+.wardrobe-picker {
+  display: flex;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.wardrobe-picker button {
+  flex: none;
+  background: var(--mist);
+  border-radius: .8rem;
+}
+
+.wardrobe-picker button:disabled {
+  color: #666478;
+  cursor: default;
+}
+
+.wardrobe-controls :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  height: 3rem;
+  padding-inline: .9rem;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: .8rem;
+  font: inherit;
+  text-overflow: ellipsis;
+}
+
+.wardrobe-controls button {
+  font-size: .9rem;
+  padding: .55rem;
+}
+
+.wardrobe-chips:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.wardrobe-chips button {
+  padding: .3rem .8rem;
+  border-radius: 2rem;
+  background: var(--accent);
+  color: white;
+  font-size: .9rem;
+}
+
+.wardrobe > [role=status] {
+  margin-block: 1.5rem 1rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  scroll-margin-top: 1rem;
+}
+
+.wardrobe-product button {
+  color: white;
+  background: var(--accent);
+  padding: .15rem .55rem;
+  border-radius: 2rem;
+  white-space: nowrap;
+  font-size: .82rem;
+}
+
+.wardrobe article > div > button {
+  padding: .3rem;
+}
+
+.wardrobe button:enabled:hover:not(.wardrobe-zoom) {
+  text-decoration: underline;
+}
+
+@media (max-width: 52rem) {
+  .wardrobe-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: .5rem;
+  }
+
+  .wardrobe-picker {
+    grid-column: 1 / -1;
+  }
+
+  .wardrobe-controls > button {
+    grid-area: 1 / 2;
+  }
+}

@@ -1,0 +1,14 @@
+---
+import Gallery from "../../../src/gallery/Gallery.astro";
+---
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>試着アルバム</title>
+  </head>
+  <body>
+    <Gallery indexUrl={import.meta.env.BASE_URL + "photos.json"} />
+  </body>
+</html>
