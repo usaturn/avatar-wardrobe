@@ -218,13 +218,16 @@ test("復旧時に手編集があれば退避を保持し、他の追加を取�
   assert.equal(await readFile(data(".wardrobe-save/backup/" + file), "utf8"), before.files[file].text);
 });
 
-test("後片付けだけの失敗で検証済みの変更を巻き戻さない", async t => {
-  const { config, save } = await fixture(t);
+test("後片付け失敗でも反映を維持し、照合済みの記録を移すと保存を再開できる", async t => {
+  const { config, save, data, root } = await fixture(t);
   t.mock.method(fs, "rm", async () => { throw new Error("cleanup"); });
   failure(await save([change]), "io");
   t.mock.restoreAll();
-  assert.equal((await readSnapshot(config)).data.photos.find(p => p.id === change.id)?.caption, change.changes.caption);
-  failure(await save([change]), "io");
+  const after = await readSnapshot(config);
+  assert.equal(after.data.photos.find(p => p.id === change.id)?.caption, change.changes.caption);
+  failure(await saveEdits(config, after, [add]), "io");
+  await fs.rename(data(".wardrobe-save"), join(root, "checked"));
+  assert.ok((await saveEdits(config, await readSnapshot(config), [add])).ok);
 });
 
 test("検証用の複製を準備中に元の写真が消えた場合は入力不備と区別する", async t => {
@@ -257,4 +260,26 @@ test("画像が一部分だけ書き込まれた場合も取り消し、同じ�
   await absent(photo(image));
   assert.deepEqual(await readSnapshot(config), before);
   assert.ok((await save(batch)).ok);
+});
+
+test("表にない空の任意列は増やさず、未指定の列は変更せずに既存の値を消せる", async t => {
+  const { config, data } = await fixture(t);
+  const text = 'image,caption,tags\n夕 空.png,"消す",冬\nmini.webp,"維持",夏\n';
+  await writeFile(data(latest), text);
+  const result = await saveEdits(config, await readSnapshot(config), [
+    { ...change, changes: { caption: "", tags: undefined, alt: "", thumbnail: undefined } },
+  ]);
+  assert.ok(result.ok);
+  assert.equal(await readFile(data(latest), "utf8"), text.replace('"消す"', ""));
+});
+
+test("商品欄に残した別名は並べ替えても保護し、明示的に外した場合は解除できる", async t => {
+  const { config, save, before } = await fixture(t);
+  const remove: Edit = { kind: "updateProduct", id: cape.id, product: { ...cape, aliases: [] } };
+  const row = (products: string): Edit => ({ ...change, changes: { products } });
+  failure(await save([remove, row(pin.id + "| " + cape.aliases[0])]), "invalid");
+  assert.deepEqual(await readSnapshot(config), before);
+  assert.ok((await save([remove, row(pin.id)])).ok);
+  const after = await readSnapshot(config);
+  assert.deepEqual(after.data.photos.find(p => p.id === evening.id)?.products, [pin.id]);
 });

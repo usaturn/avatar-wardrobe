@@ -28,7 +28,9 @@ export function editTable(
   const { names, end } = headerOf(original, delimiter);
   const fields = new Set(names);
   for (const values of [...updates.values(), ...additions]) {
-    for (const key of Object.keys(values)) fields.add(key);
+    for (const [key, value] of Object.entries(values)) {
+      if (value !== undefined && value !== "") fields.add(key);
+    }
   }
   const extra = [...fields].slice(names.length);
 

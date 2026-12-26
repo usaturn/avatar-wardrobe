@@ -49,6 +49,7 @@ export async function validate(config: Config, edits: Edit[]) {
       if (edit.kind === "addPhoto" && !edit.bytes.length) fail("invalid", edit.row.image, "画像が空です");
       const values = edit.kind === "addPhoto" ? edit.row : edit.changes;
       for (const [key, value] of Object.entries(values)) {
+        if (value === undefined) continue;
         if (!key || key !== key.trim() || !key.isWellFormed() || typeof value !== "string" || !value.isWellFormed()) {
           fail("invalid", ".", "写真の列名か値が不正です");
         }
@@ -75,8 +76,9 @@ function checkReferences(before: Snapshot, products: Map<string, Product>, updat
     if (!file.startsWith("photos/")) continue;
     for (const { values, source } of readTable(text, file, "photos", [])) {
       const changed = updates.get(file)?.get(source.line)?.products;
-      if (changed !== undefined && changed !== values.products) continue;
+      const retained = changed === undefined ? undefined : new Set(splitValues(changed));
       for (const token of splitValues(values.products)) {
+        if (retained && !retained.has(token)) continue;
         const [id] = previous.resolve(token, source).products;
         if (id && id !== next.resolve(token, source).products[0]) {
           fail("invalid", file, "登録済みの商品との対応が変わります " + token, source.line);

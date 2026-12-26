@@ -5,6 +5,9 @@ import type { Config, Diagnostic, SaveResult, Snapshot } from "../core/index.ts"
 import { DataError, readSnapshot } from "../data/index.ts";
 
 export const journal = ".wardrobe-save";
+export const recovery = "保存が進行中でないことを確認し、退避と現物を照合してください。" +
+  "必要な復旧を済ませてから .wardrobe-save を別の場所へ移し、再読み込みしてください。";
+
 type Failure = Extract<SaveResult, { ok: false }>;
 
 export class SaveError extends Error {
@@ -60,7 +63,7 @@ export async function checkPath(path: string, file: string) {
 
 export async function checkRoots({ dataRoot, photoRoot }: Config) {
   if (await checkPath(join(dataRoot, journal), journal)) {
-    fail("io", journal, "前回の保存記録が残っています。内容を手動で確認してから再読み込みしてください");
+    fail("io", journal, "保存記録が残っています。" + recovery);
   }
   await checkPath(photoRoot, ".");
   for (const dir of ["products", "photos"]) await inspect(join(dataRoot, dir), dir);

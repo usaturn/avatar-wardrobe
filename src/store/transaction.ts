@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import type { Config, Diagnostic, Snapshot } from "../core/index.ts";
 import type { Proposal } from "./edits.ts";
 import {
-  checkFile, checkPath, checkVersions, conflict, failure, hasCode, journal, SaveError, snapshot, version,
+  checkFile, checkPath, checkVersions, conflict, failure, hasCode, journal, recovery, SaveError, snapshot, version,
 } from "./files.ts";
 
 interface Undo {
@@ -160,7 +160,7 @@ export async function commit(config: Config, before: Snapshot, proposal: Proposa
     const errors = await rollback(undo);
     if (errors.length) {
       throw new SaveError("io", [...problem.diagnostics, ...errors, {
-        severity: "error", file: journal, reason: "復旧が不完全です。退避と現物を手動で確認し、再読み込みしてください",
+        severity: "error", file: journal, reason: "復旧が不完全です。" + recovery,
       }]);
     }
   }
@@ -171,7 +171,7 @@ export async function commit(config: Config, before: Snapshot, proposal: Proposa
   } catch {
     throw new SaveError("io", [...(problem?.diagnostics ?? []), {
       severity: "error", file: journal,
-      reason: (saved ? "全て反映済みです。" : "未反映です。") + "保存記録を手動で確認し、再読み込みしてください",
+      reason: (saved ? "全て反映済みです。" : "未反映です。") + recovery,
     }]);
   }
   if (problem) throw problem;
