@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { build } from "esbuild";
 import { PublicIndexSchema } from "../../src/core/index.ts";
 import { photoId } from "../../src/core/node.ts";
-import { makeIndex } from "../../src/search/index.ts";
+import { decodeFilter, encodeFilter, makeIndex, select } from "../../src/search/index.ts";
 import { collection } from "./fixture.ts";
 
 test("全写真を元の順で公開し、同じ写真の同じ商品は一度だけ数える", () => {
@@ -47,4 +48,64 @@ test("未使用の画像も含めて公開基点の重複と非公開フィー�
   assert.throws(() => makeIndex(data, { ...images, [photoId("extra.png")]: { ...pair, list: withBase } }));
   Object.assign(pair.large, { source: data.photos[0].image });
   assert.throws(() => makeIndex(data, images));
+});
+
+test("商品名、同じ分類の商品、タグを写真単位で絞り込み、条件を解除できる", () => {
+  const { data, images, pin, ribbon, tags } = collection();
+  const index = makeIndex(data, images);
+  const before = structuredClone(index);
+  const ids = data.photos.map(p => p.id);
+  const both = [pin.id, ribbon.id];
+  const last = select(index, { query: "ケープ", products: both, tags: [...tags, "正月"] });
+
+  assert.deepEqual(select(index, { query: "ケープ", products: both, tags: [] }), ids.slice(24));
+  assert.deepEqual(select(index, { query: "ケープ", products: [pin.id], tags: [] }),
+    [ids[0], ...ids.slice(24)]);
+  assert.deepEqual(select(index, { query: " 　", products: [ribbon.id], tags: [] }), ids.slice(24));
+  assert.deepEqual(select(index, { query: "", products: [], tags }), ids.slice(24));
+  assert.deepEqual(select(index, { query: "", products: [], tags: [] }), ids);
+  assert.deepEqual(last, ids.slice(-1));
+  assert.deepEqual(index, before);
+});
+
+test("未登録の語や別商品の同名、無効な条件で結果を広げない", () => {
+  const { data, images, unused, pin } = collection();
+  const index = makeIndex(data, images);
+  assert.deepEqual(select(index, { query: data.photos[2].unknownProducts[0], products: [], tags: [] }), []);
+  assert.deepEqual(select(index, { query: "", products: [unused.id], tags: [] }), []);
+  assert.deepEqual(select(index, { query: "鈴", products: [pin.id], tags: ["冬"] }), []);
+  for (const url of ["product=local-missing", "product=", "tag=未登録", "tag="]) {
+    const filter = decodeFilter(new URLSearchParams(`product=${pin.id}&${url}`));
+    assert.deepEqual(select(index, filter), []);
+  }
+});
+
+test("複数指定と記号を含む共有 URL から、初回表示の外にある写真を同じ順で復元する", () => {
+  const { data, images, pin, ribbon, bell, tags } = collection();
+  const index = makeIndex(data, images);
+  const ids = data.photos.map(p => p.id);
+  const filter = { query: " riＢb ", products: [pin.id, ribbon.id, pin.id], tags };
+  assert.deepEqual(select(index, { query: filter.query, products: [], tags: [] }), ids.slice(24));
+  const expected = ids.slice(24);
+  assert.deepEqual(select(index, filter), expected);
+  const params = new URLSearchParams(encodeFilter(filter).toString());
+  params.append("q", "余分な検索語");
+  params.append("other", "無関係");
+  const restored = decodeFilter(params);
+  assert.deepEqual(restored, filter);
+  assert.deepEqual(select(index, restored), expected);
+  assert.deepEqual(select(index, decodeFilter(new URLSearchParams("product=" + bell.id))), ids.slice(-1));
+});
+
+test("既存のリンクは表示名が変わっても商品 ID とタグで同じ写真を選ぶ", () => {
+  const { data, images, cape } = collection();
+  const filter = decodeFilter(new URLSearchParams(`?product=${cape.id}&tag=和装`));
+  const expected = data.photos.slice(24).map(p => p.id);
+  assert.deepEqual(select(makeIndex(data, images), filter), expected);
+  cape.name = "新しい名前";
+  assert.deepEqual(select(makeIndex(data, images), filter), expected);
+});
+
+test("ブラウザから Node 専用の依存なしで検索を利用できる", async () => {
+  await build({ entryPoints: ["src/search/index.ts"], bundle: true, platform: "browser", write: false });
 });
