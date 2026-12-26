@@ -127,6 +127,11 @@ function png(input: Buffer, icc?: Buffer, tiff?: Buffer): Buffer {
       if (icc) parts.push(pngChunk("iCCP", Buffer.concat([Buffer.from("icc\0\0"), deflateSync(icc)])));
     } else if (type === "eXIf" && !tiff) {
       tiff = pngOrientation(input.subarray(pos + 8, end - 4));
+    } else if (type === "gAMA" || type === "cHRM" || type === "sRGB" || type === "cICP") {
+      // ICC 以外で指定された表示色。可変長の情報をここに混ぜない。
+      const sizes = { gAMA: 4, cHRM: 32, sRGB: 1, cICP: 4 };
+      check(length === sizes[type], "PNG の色指定の長さが不正です");
+      parts.push(input.subarray(pos, end));
     } else if (["PLTE", "tRNS", "IDAT", "IEND"].includes(type)) {
       parts.push(input.subarray(pos, end));
       if (type === "IEND") {

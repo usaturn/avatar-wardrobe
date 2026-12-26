@@ -4,6 +4,8 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
+import { crc32 } from "node:zlib";
+import { chromium } from "playwright";
 import sharp from "sharp";
 import { config as sample, data as examples } from "../../samples/examples.ts";
 import { ImageMapSchema, type Config } from "../../src/core/index.ts";
@@ -62,7 +64,8 @@ for (const format of ["png", "jpeg", "webp"] as const) {
       const meta = await sharp(output).metadata();
       assert.ok(!output.includes(visitor));
       assert.deepEqual(meta.icc, source.icc);
-      assert.deepEqual({ width: entry.width, height: entry.height }, meta.autoOrient);
+      const dimensions = format === "webp" ? { width: meta.width, height: meta.height } : meta.autoOrient;
+      assert.deepEqual({ width: entry.width, height: entry.height }, dimensions);
       if (use === "list" && format !== "webp") {
         assert.equal(meta.format, "webp");
         assert.equal(entry.height, config.listMax);
@@ -192,4 +195,74 @@ test("短辺が半画素になる縮小では保存された画像の実寸を�
   assert.equal(list.width, config.listMax);
   assert.equal(list.height, actual.height);
   assert.ok(Math.abs(list.height - list.width / 2) <= 0.5);
+});
+
+test("読み込み時にも縮小される JPEG の一覧は Sharp の出力寸法を返す", async t => {
+  const { config, data, original } = await setup(t);
+  const bytes = await sharp({ create: { width: 1170, height: 2532, channels: 3, background: "red" } })
+    .jpeg().toBuffer();
+  await writeFile(original, bytes);
+  const list = (await prepareImages(data, config))[id].list;
+  const meta = await sharp(join(config.outputRoot, list.path)).metadata();
+  assert.equal(list.height, config.listMax);
+  assert.deepEqual([list.width, list.height], [meta.width, meta.height]);
+});
+
+test("CMYK の JPEG を縮小する場合だけ表示用の RGB に変換する", async t => {
+  const { config, data, original } = await setup(t, { listMax: 20 });
+  const bytes = await sharp({ create: { width: 80, height: 40, channels: 3, background: "orange" } })
+    .withIccProfile("cmyk").jpeg().toBuffer();
+  await writeFile(original, bytes);
+  const pair = (await prepareImages(data, config))[id];
+  const large = await sharp(join(config.outputRoot, pair.large.path)).metadata();
+  assert.equal(large.space, "cmyk");
+  assert.deepEqual(large.icc, (await sharp(bytes).metadata()).icc);
+  const list = sharp(join(config.outputRoot, pair.list.path));
+  assert.equal((await list.metadata()).space, "srgb");
+  const [r, g, b] = await list.raw().toBuffer();
+  assert.ok(r > g && g > b);
+});
+
+test("設定を読んだ後で保存先の祖先がリンクになっても管理外にディレクトリを作らない", async t => {
+  const { config, data, original } = await setup(t, { outputRoot: "build/site" });
+  await writeFile(original, await picture().png().toBuffer());
+  await mkdir(config.dataRoot);
+  await symlink(config.dataRoot, join(config.outputRoot, ".."));
+  await assert.rejects(prepareImages(data, config));
+  assert.deepEqual(await readdir(config.dataRoot), []);
+});
+
+test("PNG の色指定による表示色と WebP の表示寸法を Chromium で確かめる", async t => {
+  const { config, data, original } = await setup(t, { listMax: 20 });
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  async function display(bytes: Buffer) {
+    const format = (await sharp(bytes).metadata()).format;
+    return page.evaluate(async url => {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.drawImage(img, 0, 0);
+      return { width: img.naturalWidth, height: img.naturalHeight, red: ctx.getImageData(0, 0, 1, 1).data[0] };
+    }, "data:image/" + format + ";base64," + bytes.toString("base64"));
+  }
+  const bytes = await sharp({ create: { width: 80, height: 40, channels: 3, background: "gray" } })
+    .png().toBuffer();
+  const gamma = Buffer.from("0000000467414d41000186a000000000", "hex");
+  gamma.writeUInt32BE(crc32(gamma.subarray(4, -4)), 12);
+  const png = Buffer.concat([bytes.subarray(0, 33), gamma, bytes.subarray(33)]);
+  await writeFile(original, png);
+  const pair = (await prepareImages(data, config))[id];
+  const expected = await display(png);
+  const large = await display(await readFile(join(config.outputRoot, pair.large.path)));
+  const list = await display(await readFile(join(config.outputRoot, pair.list.path)));
+  assert.deepEqual(large, expected);
+  assert.ok(Math.abs(list.red - expected.red) < 5);
+
+  await writeFile(original, await picture().webp().toBuffer());
+  const { path, width, height } = (await prepareImages(data, config))[id].large;
+  const webp = await display(await readFile(join(config.outputRoot, path)));
+  assert.deepEqual([width, height], [webp.width, webp.height]);
 });

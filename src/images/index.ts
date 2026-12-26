@@ -4,10 +4,11 @@ import { join, sep } from "node:path";
 import sharp, { type Metadata } from "sharp";
 import { ImagePathSchema, type Config, type Dataset, type ImageMap } from "../core/index.ts";
 import { cachedResize, save } from "./cache.ts";
+import { PngColors, needsColorConversion } from "./color.ts";
 import { sanitize } from "./sanitize.ts";
 
 const quality = 80;
-const resizeVersion = 1; // 縮小や色変換の条件を変えたら更新する。
+const resizeVersion = 2; // 縮小や色変換の条件を変えたら更新する。
 
 async function load(root: string, name: string) {
   const path = await realpath(join(root, ImagePathSchema.parse(name)));
@@ -33,23 +34,29 @@ async function load(root: string, name: string) {
 
 type Source = Awaited<ReturnType<typeof load>>;
 
-async function resize(source: Source, max: number, config: Config) {
+async function resize(source: Source, max: number, config: Config, colors: PngColors) {
   const key = createHash("sha256").update(JSON.stringify([resizeVersion, quality, max, source.inputHash])).digest("hex");
-  const cached = await cachedResize(join(config.cacheRoot, "images"), key, () =>
-    sharp(source.bytes).autoOrient().resize(max, max, { fit: "inside" })
-      .keepIccProfile().webp({ quality }).toBuffer());
+  const { format, space } = source.clean;
+  const renderPng = format === "png" && needsColorConversion(source.bytes);
+  // CMYK と白黒のプロファイルは RGB の WebP に付けられない。Sharp の既定の sRGB 変換を使う。
+  const convert = renderPng || space === "cmyk" || space === "b-w" || space === "grey16";
+  const cached = await cachedResize(join(config.cacheRoot, "images"), key, async () => {
+    const bytes = renderPng ? await colors.toSrgb(source.bytes) : source.bytes;
+    const image = sharp(bytes).autoOrient().resize(max, max, { fit: "inside" });
+    if (!convert) image.keepIccProfile();
+    return image.webp({ quality }).toBuffer();
+  });
   // 旧版のキャッシュも公開前に必ず現在の除去処理に通す。
   const bytes = sanitize(cached, await sharp(cached).metadata());
   const clean = await sharp(bytes).metadata();
   const { width, height } = source.clean.autoOrient;
-  // 半画素は Sharp がどちらに丸めてもよい。長辺は厳密に上限に一致させる。
-  const expected = (side: number) => Math.max(1, side * max / Math.max(width, height));
+  // JPEG は読み込み時にも縮小・丸めが入る。短辺は復号した実寸を使う。
   if (clean.format !== "webp" || (clean.orientation ?? 1) !== 1 ||
       Math.max(clean.width, clean.height) !== max ||
-      Math.abs(clean.width - expected(width)) > 0.5 || Math.abs(clean.height - expected(height)) > 0.5) {
+      (width - height) * (clean.width - clean.height) < 0) {
     throw new Error("縮小後の形式・寸法・向きが不正です");
   }
-  return { bytes, clean };
+  return { bytes, clean, icc: convert ? undefined : source.icc };
 }
 
 async function publish(directory: string, bytes: Buffer, clean: Metadata, icc?: Buffer) {
@@ -58,10 +65,21 @@ async function publish(directory: string, bytes: Buffer, clean: Metadata, icc?: 
   await sharp(bytes).raw().toBuffer();
   const name = createHash("sha256").update(bytes).digest("hex") + "." + (clean.format === "jpeg" ? "jpg" : clean.format);
   await save(directory, name, bytes);
-  return { path: "images/" + name, ...clean.autoOrient };
+  // 対象の Chromium は WebP の EXIF の向きを自然寸法に適用しない。
+  const { width, height } = clean.format === "webp" ? clean : clean.autoOrient;
+  return { path: "images/" + name, width, height };
 }
 
 export async function prepareImages(data: Dataset, config: Config): Promise<ImageMap> {
+  const colors = new PngColors();
+  try {
+    return await prepare(data, config, colors);
+  } finally {
+    await colors.close();
+  }
+}
+
+async function prepare(data: Dataset, config: Config, colors: PngColors): Promise<ImageMap> {
   const map: ImageMap = {};
   for (const photo of data.photos) {
     let current = photo.image;
@@ -71,8 +89,8 @@ export async function prepareImages(data: Dataset, config: Config): Promise<Imag
       async function render(source: Source, max: number) {
         const { width, height, format } = source.clean;
         const result = format !== "webp" && Math.max(width, height) > max
-          ? await resize(source, max, config) : source;
-        return publish(output, result.bytes, result.clean, source.icc);
+          ? await resize(source, max, config, colors) : source;
+        return publish(output, result.bytes, result.clean, result.icc);
       }
       const large = await render(original, config.largeMax);
       current = photo.thumbnail || photo.image;

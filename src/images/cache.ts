@@ -1,11 +1,22 @@
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath, rename, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
-// loadConfig が解決したルート直下に作る images からリンクを経由しない。
+// loadConfig 後に未作成の祖先がリンクになっても、その先に mkdir しない。
+async function ensureDirectory(path: string): Promise<void> {
+  try {
+    await lstat(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT" || dirname(path) === path) throw error;
+    await ensureDirectory(dirname(path));
+    await mkdir(path);
+    return;
+  }
+  if (await realpath(path) !== path) throw new Error(path + " がリンクです");
+}
+
 async function regularFile(directory: string, name: string): Promise<boolean> {
-  await mkdir(directory, { recursive: true });
-  if (await realpath(directory) !== directory) throw new Error(directory + " がリンクです");
+  await ensureDirectory(directory);
   const path = join(directory, name);
   try {
     if (!(await lstat(path)).isFile()) throw new Error(path + " が通常ファイルではありません");
