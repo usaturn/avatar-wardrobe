@@ -24,3 +24,5 @@ export async function readImports(path: string): Promise<ImportRow[]> {
   throwIfErrors(diagnostics);
   return rows;
 }
+
+export { readSnapshot } from "./snapshot.ts";
