@@ -189,25 +189,37 @@ test("サブディレクトリで静的な写真一覧を閲覧できる", async
     });
   }
 
-  await t.test("同名・同枚数でもカードから販売先と絞り込み先を選び分けられる", async t => {
+  await t.test("空白の違いを含めて同じ表示になる商品でも販売先と絞り込み先を選び分けられる", async t => {
     const page = await browser.newPage();
     t.after(() => page.close());
     page.setDefaultTimeout(5000);
     const data = structuredClone(index);
     const second = { ...pin, name: coat.name, count: coat.count, url: "https://shop.invalid/pin" };
+    const third = {
+      ...second, id: other.id, name: " " + coat.name.replace(" ", "  "), url: "https://shop.invalid/other",
+    };
     data.products[1] = second;
+    data.products[2] = third;
+    for (const photo of data.photos) {
+      if (photo.products.includes(second.id)) photo.products.push(third.id);
+    }
     data.photos[0].products.push(second.id);
     await page.route("**/photos.json", route => route.fulfill({ json: data }));
     await page.goto(url);
     const first = page.getByRole("article").first();
     await first.waitFor();
-    for (const product of [coat, second]) {
+    for (const product of [coat, second, third]) {
       const link = first.getByRole("link", { name: new RegExp(product.id) });
       assert.equal(await link.getAttribute("href"), product.url);
-      assert.ok((await link.innerText()).includes(product.name));
+      assert.ok((await link.innerText()).includes(coat.name));
+      const option = page.getByRole("option", { name: new RegExp(product.id) });
+      assert.equal(await option.getAttribute("value"), product.id);
     }
-    await first.getByRole("button", { name: new RegExp(second.id) }).click();
-    assert.deepEqual(decodeFilter(new URL(page.url()).searchParams).products, [second.id]);
+    for (const product of [second, third]) {
+      await first.getByRole("button", { name: new RegExp(product.id) }).click();
+      assert.deepEqual(decodeFilter(new URL(page.url()).searchParams).products, [product.id]);
+      await page.getByRole("button", { name: new RegExp(product.id + ".*解除") }).click();
+    }
   });
 
   await t.test("HTTP 失敗と不正な公開データでは読み込みエラーを通知する", async t => {

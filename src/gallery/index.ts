@@ -31,14 +31,16 @@ function picker(label: string, prompt: string, add: (value: string) => void) {
 }
 
 function productChoices(index: PublicIndex, field: HTMLSelectElement) {
-  const names = Map.groupBy(index.products, p => p.name);
+  // 前後や連続する空白の違いは表示すると見分けられない。
+  const displayKey = (name: string) => name.trim().replace(/\s+/gu, " ");
+  const names = Map.groupBy(index.products, p => displayKey(p.name));
   const choices = new Map<string, PublicIndex["products"][number]>();
   for (const [key, products] of Map.groupBy(index.products, p => p.category)) {
     const group = document.createElement("optgroup");
     group.label = Object.hasOwn(index.categories, key) ? index.categories[key] : key;
     for (const product of products) {
       const { id, name } = product;
-      const text = names.get(name)!.length > 1 ? name + " (" + id + ")" : name;
+      const text = names.get(displayKey(name))!.length > 1 ? name + " (" + id + ")" : name;
       group.append(new Option(text, id));
       choices.set(id, { ...product, name: text });
     }
