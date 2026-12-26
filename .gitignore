@@ -2,3 +2,15 @@
 __pycache__/
 .DS_Store
 *.swp
+
+node_modules/
+.astro/
+.cache/
+dist/
+test-results/
+playwright-report/
+
+/private/
+/config.json
+/data/
+/photos/
