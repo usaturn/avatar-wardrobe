@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { type TestContext } from "node:test";
-import { crc32 } from "node:zlib";
+import { crc32, deflateSync } from "node:zlib";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { config as sample, data as examples } from "../../samples/examples.ts";
@@ -232,12 +232,11 @@ test("設定を読んだ後で保存先の祖先がリンクになっても管�
   assert.deepEqual(await readdir(config.dataRoot), []);
 });
 
-test("PNG の色指定による表示色と WebP の表示寸法を Chromium で確かめる", async t => {
-  const { config, data, original } = await setup(t, { listMax: 20 });
+async function browserDisplay(t: TestContext) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
-  async function display(bytes: Buffer) {
+  return async function display(bytes: Buffer) {
     const format = (await sharp(bytes).metadata()).format;
     return page.evaluate(async url => {
       const img = new Image();
@@ -247,7 +246,12 @@ test("PNG の色指定による表示色と WebP の表示寸法を Chromium で
       ctx.drawImage(img, 0, 0);
       return { width: img.naturalWidth, height: img.naturalHeight, red: ctx.getImageData(0, 0, 1, 1).data[0] };
     }, "data:image/" + format + ";base64," + bytes.toString("base64"));
-  }
+  };
+}
+
+test("PNG の色指定による表示色と WebP の表示寸法を Chromium で確かめる", async t => {
+  const { config, data, original } = await setup(t, { listMax: 20 });
+  const display = await browserDisplay(t);
   const bytes = await sharp({ create: { width: 80, height: 40, channels: 3, background: "gray" } })
     .png().toBuffer();
   const gamma = Buffer.from("0000000467414d41000186a000000000", "hex");
@@ -265,4 +269,31 @@ test("PNG の色指定による表示色と WebP の表示寸法を Chromium で
   const { path, width, height } = (await prepareImages(data, config))[id].large;
   const webp = await display(await readFile(join(config.outputRoot, path)));
   assert.deepEqual([width, height], [webp.width, webp.height]);
+});
+
+test("16 ビット白黒 PNG の明るさを一覧の縮小でも保つ", async t => {
+  const { config, data, original } = await setup(t);
+  const display = await browserDisplay(t);
+  // Little CMS の cmsCreateGrayProfile で作った D50、ガンマ 1 の架空の入力プロファイル。
+  const profile = Buffer.from(
+    "AAABXGxjbXMEQAAAbW50ckdSQVlYWVogB+oADAAaAA8AKgAQYWNzcEFQUEwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPbW" +
+    "AAEAAAAA0y1sY21zAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEZGVzYwAAALQAAAA2" +
+    "Y3BydAAAAOwAAABMd3RwdAAAATgAAAAUa1RSQwAAAUwAAAAQbWx1YwAAAAAAAAABAAAADGVuVVMAAAAaAAAAHABnAHIAYQB5" +
+    "ACAAYgB1AGkAbAB0AC0AaQBuAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAADAAAAAcAE4AbwAgAGMAbwBwAHkAcgBpAGcAaAB0" +
+    "ACwAIAB1AHMAZQAgAGYAcgBlAGUAbAB5WFlaIAAAAAAAAPbWAAEAAAAA0y1wYXJhAAAAAAAAAAAAAQAA",
+    "base64");
+  // 圧縮を抑えて、Chromium への転送が複数回に分かれる入力を作る。
+  const pixels = await sharp({ create: { width: 1500, height: 1200, channels: 3, background: "gray" } })
+    .toColourspace("grey16").png({ compressionLevel: 0 }).toBuffer();
+  const payload = Buffer.concat([Buffer.from("gray\0\0"), deflateSync(profile)]);
+  const chunk = Buffer.alloc(payload.length + 12);
+  chunk.writeUInt32BE(payload.length);
+  chunk.write("iCCP", 4);
+  payload.copy(chunk, 8);
+  chunk.writeUInt32BE(crc32(chunk.subarray(4, -4)), chunk.length - 4);
+  const png = Buffer.concat([pixels.subarray(0, 33), chunk, pixels.subarray(33)]);
+  await writeFile(original, png);
+  const pair = (await prepareImages(data, config))[id];
+  const list = await display(await readFile(join(config.outputRoot, pair.list.path)));
+  assert.ok(Math.abs(list.red - (await display(png)).red) < 5);
 });

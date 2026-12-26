@@ -27,19 +27,41 @@ export class PngColors {
       this.browser = await chromium.launch();
       this.page = await this.browser.newPage();
     }
-    const rendered = await this.page.evaluate(async url => {
+    // 8K PNG を一括で送ると Playwright の通信上限を超える。送受信とも分割する。
+    const blockSize = 3 * 1024 * 1024;
+    await using input = await this.page.evaluateHandle(() => [] as BlobPart[]);
+    for (let pos = 0; pos < png.length; pos += blockSize) {
+      const block = png.subarray(pos, pos + blockSize).toString("base64");
+      await input.evaluate((parts, data) => { parts.push(Uint8Array.fromBase64(data)); }, block);
+    }
+    await using output = await input.evaluateHandle(async parts => {
       const image = new Image();
-      image.src = url;
-      await image.decode();
+      image.src = URL.createObjectURL(new Blob(parts, { type: "image/png" }));
+      try {
+        await image.decode();
+      } finally {
+        URL.revokeObjectURL(image.src);
+      }
       const canvas = document.createElement("canvas");
       canvas.width = image.naturalWidth;
       canvas.height = image.naturalHeight;
       const context = canvas.getContext("2d", { colorSpace: "srgb" });
       if (!context) throw new Error("PNG の色変換ができません");
       context.drawImage(image, 0, 0);
-      return canvas.toDataURL("image/png").split(",")[1];
-    }, "data:image/png;base64," + png.toString("base64"));
-    return Buffer.from(rendered, "base64");
+      return new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("PNG に書き出せません")));
+      });
+    });
+    const length = await output.evaluate(blob => blob.size);
+    const blocks = [];
+    for (let pos = 0; pos < length; pos += blockSize) {
+      const block = await output.evaluate(async (blob, range) => {
+        const bytes = await blob.slice(range.start, range.end).arrayBuffer();
+        return new Uint8Array(bytes).toBase64();
+      }, { start: pos, end: pos + blockSize });
+      blocks.push(Buffer.from(block, "base64"));
+    }
+    return Buffer.concat(blocks);
   }
 
   async close(): Promise<void> {

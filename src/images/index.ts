@@ -8,7 +8,7 @@ import { PngColors, needsColorConversion } from "./color.ts";
 import { sanitize } from "./sanitize.ts";
 
 const quality = 80;
-const resizeVersion = 2; // 縮小や色変換の条件を変えたら更新する。
+const resizeVersion = 3; // 縮小や色変換の条件を変えたら更新する。
 
 async function load(root: string, name: string) {
   const path = await realpath(join(root, ImagePathSchema.parse(name)));
@@ -37,7 +37,9 @@ type Source = Awaited<ReturnType<typeof load>>;
 async function resize(source: Source, max: number, config: Config, colors: PngColors) {
   const key = createHash("sha256").update(JSON.stringify([resizeVersion, quality, max, source.inputHash])).digest("hex");
   const { format, space } = source.clean;
-  const renderPng = format === "png" && needsColorConversion(source.bytes);
+  // Sharp は 16 ビット白黒の ICC を色変換に使わない。
+  const renderPng = format === "png" &&
+    ((space === "grey16" && !!source.icc) || needsColorConversion(source.bytes));
   // CMYK と白黒のプロファイルは RGB の WebP に付けられない。Sharp の既定の sRGB 変換を使う。
   const convert = renderPng || space === "cmyk" || space === "b-w" || space === "grey16";
   const cached = await cachedResize(join(config.cacheRoot, "images"), key, async () => {
