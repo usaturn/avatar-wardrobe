@@ -24,7 +24,7 @@ async function load(root: string, name: string) {
   const metadata = await sharp(input).metadata();
   const bytes = sanitize(input, metadata);
   const clean = await sharp(bytes).metadata();
-  // PNG の画素の後にあった向きは再構成後に初めて Sharp で読める。
+  // Sharp も Chromium も画素の後ろの eXIf は表示に適用しない。
   if (clean.format !== metadata.format || clean.width !== metadata.width || clean.height !== metadata.height ||
       (metadata.orientation !== undefined && clean.orientation !== metadata.orientation)) {
     throw new Error("撮影情報の除去で形式・寸法・向きが変わりました");

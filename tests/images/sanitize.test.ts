@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { crc32 } from "node:zlib";
+import { chromium } from "playwright";
 import sharp from "sharp";
 import { sanitize } from "../../src/images/sanitize.ts";
 
@@ -99,6 +100,25 @@ test("PNG の画素データの後の eXIf も向きだけを残す", async () =
   const moved = Buffer.concat([bytes.subarray(0, pos), bytes.subarray(end, -12),
     bytes.subarray(pos, end), bytes.subarray(-12)]);
   const result = sanitize(moved, await sharp(moved).metadata());
-  assert.equal((await sharp(result).metadata()).orientation, (await sharp(bytes).metadata()).orientation);
+  // Sharp は IDAT より後ろの eXIf を読まない。検査用に先頭へ移し、残した向きを復号する。
+  const offset = result.indexOf("eXIf") - 4;
+  assert.ok(offset > 0);
+  const next = offset + result.readUInt32BE(offset) + 12;
+  const readable = Buffer.concat([result.subarray(0, 33), result.subarray(offset, next),
+    result.subarray(33, offset), result.subarray(next)]);
+  assert.equal((await sharp(readable).metadata()).orientation, (await sharp(bytes).metadata()).orientation);
   assert.ok(!result.includes(marker));
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const display = (png: Buffer) => page.evaluate(async url => {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, "data:image/png;base64," + png.toString("base64"));
+    assert.deepEqual(await display(result), await display(moved));
+  } finally {
+    await browser.close();
+  }
 });

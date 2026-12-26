@@ -114,6 +114,7 @@ function pngOrientation(bytes: Buffer): Buffer | undefined {
 
 function png(input: Buffer, icc?: Buffer, tiff?: Buffer): Buffer {
   const parts = [input.subarray(0, 8)];
+  let exifPosition = 2;
   for (let pos = 8; pos < input.length;) {
     const length = input.readUInt32BE(pos);
     const end = pos + length + 12;
@@ -126,6 +127,8 @@ function png(input: Buffer, icc?: Buffer, tiff?: Buffer): Buffer {
       parts.push(input.subarray(pos, end));
       if (icc) parts.push(pngChunk("iCCP", Buffer.concat([Buffer.from("icc\0\0"), deflateSync(icc)])));
     } else if (type === "eXIf" && !tiff) {
+      // IDAT 後の向きを先頭に移すと、Chromium が原本では行わない回転を適用する。
+      exifPosition = parts.length;
       tiff = pngOrientation(input.subarray(pos + 8, end - 4));
     } else if (type === "gAMA" || type === "cHRM" || type === "sRGB" || type === "cICP") {
       // ICC 以外で指定された表示色。可変長の情報をここに混ぜない。
@@ -136,7 +139,7 @@ function png(input: Buffer, icc?: Buffer, tiff?: Buffer): Buffer {
       parts.push(input.subarray(pos, end));
       if (type === "IEND") {
         check(length === 0, "PNG の終端が不正です");
-        if (tiff) parts.splice(2, 0, pngChunk("eXIf", tiff));
+        if (tiff) parts.splice(exifPosition, 0, pngChunk("eXIf", tiff));
         return Buffer.concat(parts);
       }
     } else {
