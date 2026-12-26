@@ -55,6 +55,7 @@ const details = z.object({ name: nonblank, brand: z.object({ name: nonblank }) }
 
 export function readProduct(html: string, id: string) {
   let differentId = false;
+  let matchingId = false;
   for (const block of jsonLd(parse(html))) {
     for (const candidate of products(block)) {
       const item = typeof candidate.url === "string" && itemUrl(candidate.url);
@@ -63,13 +64,14 @@ export function readProduct(html: string, id: string) {
         differentId = true;
         continue;
       }
+      matchingId = true;
       const result = details.safeParse(candidate);
       if (result.success) {
         return { originalName: result.data.name, shop: result.data.brand.name, url: item.url };
       }
     }
   }
-  throw new ImportFailure(differentId
+  throw new ImportFailure(differentId && !matchingId
     ? "販売ページの商品番号が一致しません"
     : "商品名、ショップ名、販売 URL を確認できませんでした");
 }

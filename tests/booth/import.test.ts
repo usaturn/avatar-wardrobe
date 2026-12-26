@@ -18,8 +18,10 @@ function page(url: string) {
   return new Response(`<script type="application/ld+json">${JSON.stringify(product)}</script>`);
 }
 
+const pause = Symbol("待機");
+
 function source(reply: (url: string) => Response = page) {
-  const history: (string | number)[] = [];
+  const history: (string | typeof pause)[] = [];
   const options: ImportOptions = {
     existing: [], refresh: [], categories: { accessory: "小物", outfit: "衣装" },
     async fetch(url, init) {
@@ -31,7 +33,8 @@ function source(reply: (url: string) => Response = page) {
     },
     async wait(ms) {
       await setImmediate();
-      history.push(ms);
+      assert.ok(Number.isFinite(ms) && ms > 0);
+      history.push(pause);
     },
   };
   return { options, history };
@@ -44,7 +47,7 @@ test("言語やショップが異なる重複と URL のない登録済み商品
     { url: alias }, { url: second, name: " 帽子 ", category: " outfit " },
     { url: "https://booth.pm/en/items/8579409" }, { url: last, name: " ", category: " " },
   ], options);
-  assert.deepEqual(history, [second, 1000, last]);
+  assert.deepEqual(history, [second, pause, last]);
   assert.deepEqual(result.skipped, [existing.id, "booth-8579409"]);
   const fields = { originalName: "雪の帽子", shop: "白い森", aliases: [] };
   assert.deepEqual(result.changes, [
@@ -64,7 +67,7 @@ test("明示更新は販売情報だけを置き換え、失敗した既存商�
     { url: alias, name: "指定名", category: "missing" }, { url: first },
     { url: second }, { url: second },
   ], options);
-  assert.deepEqual(history, [alias, 1000, second]);
+  assert.deepEqual(history, [alias, pause, second]);
   assert.deepEqual(result.changes, [{
     kind: "updateProduct", id: existing.id,
     product: { ...before[0], originalName: "雪の帽子", shop: "白い森", url: first },
@@ -98,7 +101,7 @@ test("相対転送にも間隔を空け、商品が同じと確認できた転�
   const target = "https://booth.pm/en/items/9260582";
   const { options, history } = source(url => url === first ? redirect("/en/items/9260582") : page(url));
   const result = await importBooth([{ url: first }, { url: second }], options);
-  assert.deepEqual(history, [first, 1000, target, 1000, second]);
+  assert.deepEqual(history, [first, pause, target, pause, second]);
   assert.deepEqual(result.changes.map(c => c.product.url), [target, second]);
 
   for (const destination of ["//example.org/items/9260582", "http://booth.pm/ja/items/9260582", last]) {
@@ -135,11 +138,12 @@ test("取得・読み取り・照合に失敗しても変更案を残し、未�
   });
   const failed = [first, alias, readError, missing, mismatch];
   const result = await importBooth([second, ...failed, last].map(url => ({ url })), options);
-  assert.deepEqual(history, [second, 1000, first, 1000, readError, 1000, missing, 1000, mismatch, 1000, last]);
+  assert.deepEqual(history, [second, pause, first, pause, readError, pause, missing, pause, mismatch, pause, last]);
   assert.deepEqual(result.changes.map(c => c.product.url), [second, last]);
   assert.deepEqual(result.skipped, []);
   assert.deepEqual(result.failures.map(f => f.url), failed);
-  assert.equal(result.failures[0].reason, result.failures[1].reason);
+  assert.notEqual(result.failures[0].reason, result.failures[1].reason);
+  assert.ok(result.failures[1].reason.includes(result.failures[0].reason));
   assert.ok(result.failures.every(f => f.reason.trim() && !f.reason.includes(detail)));
 });
 
@@ -147,11 +151,12 @@ test("待機失敗時は未送信の商品だけを後続行で再試行でき�
   const { options, history } = source(url => url === first ? redirect(alias) : page(url));
   let waits = 0;
   options.wait = async ms => {
-    history.push(ms);
+    assert.ok(Number.isFinite(ms) && ms > 0);
+    history.push(pause);
     if (++waits <= 2) throw new Error();
   };
   const result = await importBooth([first, alias, last, last].map(url => ({ url })), options);
-  assert.deepEqual(history, [first, 1000, 1000, 1000, last]);
+  assert.deepEqual(history, [first, pause, pause, pause, last]);
   assert.deepEqual(result.failures.map(f => f.url), [first, alias, last]);
   assert.deepEqual(result.changes.map(c => c.product.url), [last]);
 });

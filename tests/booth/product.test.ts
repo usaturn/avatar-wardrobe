@@ -41,3 +41,21 @@ test("不完全な商品や許可外の販売先を採用しない", () => {
     assert.throws(() => readProduct(script({ ...product, ...change }), "booth-751"), ImportFailure);
   }
 });
+
+test("対象商品の情報が欠けているとき、別商品が混ざっても失敗理由は変わらない", () => {
+  function reason(entries: unknown[]) {
+    try {
+      readProduct(script(entries), "booth-751");
+    } catch (error) {
+      assert.ok(error instanceof ImportFailure);
+      return error.message;
+    }
+    assert.fail("不完全な候補が採用された");
+  }
+  const incomplete = { ...product, brand: null };
+  const other = { ...product, url: "https://booth.pm/ja/items/752" };
+  const missing = reason([incomplete]);
+  assert.notEqual(missing, reason([other]));
+  assert.equal(reason([incomplete, other]), missing);
+  assert.equal(reason([other, incomplete]), missing);
+});

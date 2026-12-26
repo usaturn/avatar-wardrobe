@@ -37,7 +37,10 @@ export const importBooth: ImportBooth = async (rows, options) => {
     const previous = sent.get(id);
     if (previous !== undefined) {
       if (previous === null) report.skipped.push(id);
-      else report.failures.push({ url: row.url, reason: previous });
+      else report.failures.push({
+        url: row.url,
+        reason: `同じ商品を先の行で取得できなかったため再取得していません（${previous}）`,
+      });
       continue;
     }
     if (current && !refresh.has(id)) {
