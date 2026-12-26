@@ -1,0 +1,152 @@
+.wardrobe {
+  --ink: #24243c;
+  --accent: #5845b5;
+  --mist: #f1effc;
+  --edge: #e2e1eb;
+  color: var(--ink);
+  font: 1rem/1.65 system-ui, sans-serif;
+  max-width: 88rem;
+  margin-inline: auto;
+  padding: clamp(.5rem, 3vw, 2.5rem);
+  overflow-wrap: anywhere;
+}
+
+.wardrobe *,
+.wardrobe *::before,
+.wardrobe *::after {
+  box-sizing: border-box;
+}
+
+.wardrobe button {
+  font: inherit;
+  color: var(--accent);
+  background: transparent;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.wardrobe :focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: 2rem 1.25rem;
+  align-items: start;
+}
+
+.wardrobe article {
+  min-width: 0;
+}
+
+.wardrobe .wardrobe-zoom {
+  position: relative;
+  display: block;
+  width: 100%;
+  cursor: zoom-in;
+  border-radius: 1rem;
+  overflow: hidden;
+  background: #f6f5fa;
+}
+
+.wardrobe-zoom img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.wardrobe-zoom::after {
+  content: "⤢";
+  position: absolute;
+  right: .65rem;
+  bottom: .65rem;
+  background: #151433aa;
+  color: white;
+  border-radius: 50%;
+  font-size: 1.25rem;
+  line-height: 2rem;
+  width: 2rem;
+}
+
+.wardrobe article > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin-block-start: .8rem;
+  font-size: .875rem;
+}
+
+.wardrobe-product {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  background: var(--mist);
+  padding: .3rem .65rem;
+  border-radius: .65rem;
+  font-weight: 600;
+}
+
+.wardrobe-product a {
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.wardrobe-product a::after {
+  content: " ↗";
+}
+
+.wardrobe-product a:hover {
+  text-decoration: underline;
+}
+
+.wardrobe article p {
+  margin: .65rem 0 0;
+  white-space: pre-wrap;
+  font-size: .95rem;
+}
+
+.wardrobe p button {
+  text-decoration: underline dotted;
+  text-underline-offset: .2em;
+}
+
+.wardrobe p span:not([hidden]) {
+  display: block;
+  background: var(--mist);
+  border-left: .2rem solid var(--accent);
+  padding: .5rem .85rem;
+  margin-block: .5rem;
+}
+
+.wardrobe dialog {
+  padding: 0;
+  border: none;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 96dvh;
+}
+
+.wardrobe dialog::backdrop {
+  background: #101024e6;
+}
+
+.wardrobe dialog img {
+  display: block;
+  max-width: 96vw;
+  max-height: 85dvh;
+  width: auto;
+  height: auto;
+}
+
+.wardrobe dialog button {
+  display: block;
+  background: white;
+  border-radius: 2rem;
+  padding: .45rem 1rem;
+  margin: .4rem .4rem .8rem auto;
+}
