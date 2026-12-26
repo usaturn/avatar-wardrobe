@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium, type Locator } from "playwright";
-import { coat, index, pin, serve, term } from "./site.ts";
+import { decodeFilter } from "../../src/search/index.ts";
+import { bell, coat, index, other, pin, serve, tag, term, winter } from "./site.ts";
 
 async function checkImage(image: Locator, width: number) {
   await image.evaluate((el: HTMLImageElement) => el.decode());
@@ -78,6 +79,100 @@ test("サブディレクトリで静的な写真一覧を閲覧できる", async
       await cards.nth(index.photos.length - 1).waitFor();
       assert.equal(await cards.count(), index.photos.length);
       t.diagnostic(columns + "列、24 → 48 → " + await cards.count() + "枚");
+    });
+
+    await t.test(width + "px で未表示分も探し、共有した条件から同じ写真に戻れる", async t => {
+      const page = await browser.newPage({ viewport: { width, height: 800 }, hasTouch: width === 390 });
+      t.after(() => page.close());
+      page.setDefaultTimeout(5000);
+      const start = url + "?from=album#look";
+      await page.goto(start);
+      const cards = page.getByRole("article");
+      const count = page.getByRole("status");
+      const search = page.getByRole("searchbox");
+      const products = page.getByRole("combobox", { name: "商品", exact: true });
+      const tags = page.getByRole("combobox", { name: "一般タグ" });
+      const clear = page.getByRole("button", { name: "すべて解除" });
+
+      async function results(...positions: number[]) {
+        const alts = await cards.locator("img").evaluateAll(nodes => nodes.map(el => el.getAttribute("alt")));
+        assert.deepEqual(alts, positions.map(n => index.photos[n - 1].alt));
+        assert.ok((await count.innerText()).includes(positions.length + "枚"));
+      }
+
+      async function atTop() {
+        assert.ok(await focused(count));
+        const box = await cards.first().boundingBox();
+        assert.ok(box && box.y >= 0 && box.y < 800);
+      }
+
+      await cards.first().waitFor();
+      assert.equal(await search.count(), 1);
+      await cards.last().scrollIntoViewIfNeeded();
+      await cards.nth(24).getByRole("button", { name: new RegExp(coat.count + "枚") }).click();
+      await results(1, 25, 50);
+      await atTop();
+      await cards.nth(1).getByRole("button", { name: new RegExp(pin.count + "枚") }).click();
+      await results(25, 50);
+      await atTop();
+      const chips = page.getByRole("group", { name: "選択中の条件" });
+      const selectedPin = chips.getByRole("button", { name: new RegExp(pin.id) });
+      assert.ok(await selectedPin.isVisible());
+      assert.ok((await products.locator("optgroup").allTextContents()).some(group =>
+        group.includes(other.id) && group.includes(pin.id)));
+      assert.equal(await cards.last().getByRole("button", { name: /1枚/ }).count(), 0);
+      await cards.first().getByRole("button", { name: tag }).click();
+      await results(25);
+      await atTop();
+      assert.ok(await cards.first().getByRole("button", { name: /2枚/ }).isVisible());
+      assert.ok(!await page.getByText(index.terms[term], { exact: true }).isVisible());
+      await selectedPin.click();
+      await results(1, 25);
+      await atTop();
+
+      await products.focus();
+      await products.selectOption(pin.id);
+      assert.ok(await focused(products));
+      await tags.focus();
+      await tags.selectOption(winter);
+      assert.ok(await focused(tags));
+      await search.fill(coat.name);
+      assert.ok(await focused(search));
+      await results(25);
+      const shared = new URL(page.url());
+      assert.equal(shared.pathname, new URL(start).pathname);
+      assert.equal(shared.searchParams.get("from"), "album");
+      assert.equal(shared.hash, new URL(start).hash);
+      assert.deepEqual(decodeFilter(shared.searchParams), {
+        query: coat.name, products: [coat.id, pin.id], tags: [tag, winter],
+      });
+      await page.reload();
+      await cards.first().waitFor();
+      await results(25);
+      assert.equal(await search.inputValue(), coat.name);
+      assert.ok(await selectedPin.isVisible());
+      await clear.click();
+      assert.ok(await focused(clear));
+      assert.equal(await cards.count(), 24);
+      assert.equal(page.url(), start);
+      await search.fill(bell.name);
+      await results(50);
+      await products.selectOption(other.id);
+      await results();
+      assert.equal(await page.getByRole("alert").count(), 0);
+      await search.fill("");
+      await results(1);
+
+      await page.goto(url + "?product=local-gone&tag=");
+      await search.waitFor();
+      await results();
+      await chips.getByRole("button", { name: /local-gone/ }).click();
+      await results();
+      const empty = chips.getByRole("button");
+      assert.ok((await empty.innerText()).includes("空"));
+      await empty.click();
+      assert.equal(await cards.count(), 24);
+      assert.equal(page.url(), url);
     });
   }
 

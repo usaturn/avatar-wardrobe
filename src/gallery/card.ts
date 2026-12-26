@@ -55,7 +55,13 @@ function caption(text: string, terms: PublicIndex["terms"]) {
   return line;
 }
 
-function productLabel(product: Product) {
+interface CardActions {
+  open: (photo: Photo) => void;
+  addProduct: (id: string) => void;
+  addTag: (tag: string) => void;
+}
+
+function productLabel(product: Product, actions: CardActions) {
   const label = document.createElement("span");
   label.className = "wardrobe-product";
   if (product.url) {
@@ -68,13 +74,20 @@ function productLabel(product: Product) {
   } else {
     label.textContent = product.name;
   }
+  if (product.count >= 2) {
+    const count = button(product.count + "枚", () => actions.addProduct(product.id));
+    count.setAttribute("aria-label", product.name + "の写真 " + product.count + "枚で絞り込む");
+    label.append(count);
+  }
   return label;
 }
 
-export function card(photo: Photo, position: number, products: Map<string, Product>,
-                     terms: PublicIndex["terms"], open: (photo: Photo) => void) {
+export function card(
+  photo: Photo, position: number, products: Map<string, Product>,
+  terms: PublicIndex["terms"], actions: CardActions,
+) {
   const article = document.createElement("article");
-  const zoom = button("", () => open(photo));
+  const zoom = button("", () => actions.open(photo));
   zoom.className = "wardrobe-zoom";
   zoom.setAttribute("aria-label", "写真を拡大 " + (photo.alt.trim() || position));
   const image = picture(photo.images.list, photo.alt, "lazy");
@@ -84,7 +97,7 @@ export function card(photo: Photo, position: number, products: Map<string, Produ
   const labels = document.createElement("div");
   for (const id of photo.products) {
     const product = products.get(id);
-    if (product) labels.append(productLabel(product));
+    if (product) labels.append(productLabel(product, actions));
   }
   for (const name of photo.unknownProducts) {
     const unknown = document.createElement("span");
@@ -92,9 +105,7 @@ export function card(photo: Photo, position: number, products: Map<string, Produ
     labels.append(unknown);
   }
   for (const tag of photo.tags) {
-    const label = document.createElement("span");
-    label.textContent = "#" + tag;
-    labels.append(label);
+    labels.append(button("#" + tag, () => actions.addTag(tag)));
   }
   if (labels.childElementCount) article.append(labels);
   if (photo.caption) article.append(caption(photo.caption, terms));

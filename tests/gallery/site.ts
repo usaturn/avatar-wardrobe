@@ -48,6 +48,7 @@ export async function serve(t: TestContext) {
   }
   const config: AstroInlineConfig = {
     root, base, srcDir: "./tests/gallery", configFile: false, logLevel: "error",
+    vite: { cacheDir: join(root, "vite") },
     cacheDir: "./cache", outDir: "./dist", server: { host: "127.0.0.1", port: 0 },
   };
   await mkdir(join(root, "public/images"), { recursive: true });
