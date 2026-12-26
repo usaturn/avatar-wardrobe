@@ -92,6 +92,8 @@ test("サブディレクトリで静的な写真一覧を閲覧できる", async
       const search = page.getByRole("searchbox");
       const products = page.getByRole("combobox", { name: "商品", exact: true });
       const tags = page.getByRole("combobox", { name: "一般タグ" });
+      const addProduct = page.getByRole("button", { name: "商品を追加" });
+      const addTag = page.getByRole("button", { name: "一般タグを追加" });
       const clear = page.getByRole("button", { name: "すべて解除" });
 
       async function results(...positions: number[]) {
@@ -131,10 +133,18 @@ test("サブディレクトリで静的な写真一覧を閲覧できる", async
       await atTop();
 
       await products.focus();
-      await products.selectOption(pin.id);
+      await products.press("ArrowDown");
+      await products.press("ArrowDown");
+      assert.equal(await products.inputValue(), pin.id);
+      await results(1, 25);
+      await addProduct.click();
       assert.ok(await focused(products));
       await tags.focus();
-      await tags.selectOption(winter);
+      await tags.press("ArrowDown");
+      await tags.press("ArrowDown");
+      assert.equal(await tags.inputValue(), winter);
+      assert.deepEqual(decodeFilter(new URL(page.url()).searchParams).tags, [tag]);
+      await addTag.press("Enter");
       assert.ok(await focused(tags));
       await search.fill(coat.name);
       assert.ok(await focused(search));
@@ -151,13 +161,16 @@ test("サブディレクトリで静的な写真一覧を閲覧できる", async
       await results(25);
       assert.equal(await search.inputValue(), coat.name);
       assert.ok(await selectedPin.isVisible());
+      await tags.selectOption(winter);
       await clear.click();
       assert.ok(await focused(clear));
+      assert.ok(await addTag.isDisabled());
       assert.equal(await cards.count(), 24);
       assert.equal(page.url(), start);
       await search.fill(bell.name);
       await results(50);
       await products.selectOption(other.id);
+      await addProduct.click();
       await results();
       assert.equal(await page.getByRole("alert").count(), 0);
       await search.fill("");
@@ -175,6 +188,27 @@ test("サブディレクトリで静的な写真一覧を閲覧できる", async
       assert.equal(page.url(), url);
     });
   }
+
+  await t.test("同名・同枚数でもカードから販売先と絞り込み先を選び分けられる", async t => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    page.setDefaultTimeout(5000);
+    const data = structuredClone(index);
+    const second = { ...pin, name: coat.name, count: coat.count, url: "https://shop.invalid/pin" };
+    data.products[1] = second;
+    data.photos[0].products.push(second.id);
+    await page.route("**/photos.json", route => route.fulfill({ json: data }));
+    await page.goto(url);
+    const first = page.getByRole("article").first();
+    await first.waitFor();
+    for (const product of [coat, second]) {
+      const link = first.getByRole("link", { name: new RegExp(product.id) });
+      assert.equal(await link.getAttribute("href"), product.url);
+      assert.ok((await link.innerText()).includes(product.name));
+    }
+    await first.getByRole("button", { name: new RegExp(second.id) }).click();
+    assert.deepEqual(decodeFilter(new URL(page.url()).searchParams).products, [second.id]);
+  });
 
   await t.test("HTTP 失敗と不正な公開データでは読み込みエラーを通知する", async t => {
     const page = await browser.newPage();

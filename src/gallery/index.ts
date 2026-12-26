@@ -10,28 +10,41 @@ function picker(label: string, prompt: string, add: (value: string) => void) {
   const placeholder = new Option(prompt, "");
   placeholder.disabled = true;
   field.append(placeholder);
-  field.selectedIndex = 0;
-  field.onchange = () => {
+  const group = document.createElement("div");
+  group.className = "wardrobe-picker";
+  const confirm = button("追加", () => {
     add(field.value);
+    reset();
+    field.focus();
+  });
+  confirm.setAttribute("aria-label", label + "を追加");
+  function reset() {
     field.selectedIndex = 0;
+    confirm.disabled = true;
+  }
+  field.onchange = () => {
+    confirm.disabled = field.selectedIndex <= 0;
   };
-  return field;
+  group.append(field, confirm);
+  reset();
+  return { group, field, reset };
 }
 
 function productChoices(index: PublicIndex, field: HTMLSelectElement) {
   const names = Map.groupBy(index.products, p => p.name);
-  const labels = new Map<string, string>();
+  const choices = new Map<string, PublicIndex["products"][number]>();
   for (const [key, products] of Map.groupBy(index.products, p => p.category)) {
     const group = document.createElement("optgroup");
     group.label = Object.hasOwn(index.categories, key) ? index.categories[key] : key;
-    for (const { id, name } of products) {
+    for (const product of products) {
+      const { id, name } = product;
       const text = names.get(name)!.length > 1 ? name + " (" + id + ")" : name;
       group.append(new Option(text, id));
-      labels.set(id, text);
+      choices.set(id, { ...product, name: text });
     }
     field.append(group);
   }
-  return labels;
+  return choices;
 }
 
 function updateUrl(filter: Filter) {
@@ -42,7 +55,6 @@ function updateUrl(filter: Filter) {
 }
 
 export const mountGallery: MountGallery = (root, index) => {
-  const products = new Map(index.products.map(p => [p.id, p]));
   const photos = new Map(index.photos.map(p => [p.id, p]));
   let filter = decodeFilter(new URLSearchParams(location.search));
   const { dialog, open } = viewer();
@@ -57,14 +69,16 @@ export const mountGallery: MountGallery = (root, index) => {
   query.oninput = () => change({ ...filter, query: query.value });
 
   const product = picker("商品", "カテゴリーから商品を選択", id => add("products", id));
-  const names = productChoices(index, product);
+  const products = productChoices(index, product.field);
   const tags = picker("一般タグ", "一般タグを選択", tag => add("tags", tag));
-  for (const tag of new Set(index.photos.flatMap(p => p.tags))) tags.append(new Option(tag, tag));
+  for (const tag of new Set(index.photos.flatMap(p => p.tags))) tags.field.append(new Option(tag, tag));
   const clear = button("すべて解除", () => {
     query.value = "";
+    product.reset();
+    tags.reset();
     change({ query: "", products: [], tags: [] });
   });
-  controls.append(query, product, tags, clear);
+  controls.append(query, product.group, tags.group, clear);
 
   const chips = document.createElement("div");
   chips.className = "wardrobe-chips";
@@ -103,7 +117,7 @@ export const mountGallery: MountGallery = (root, index) => {
     chips.replaceChildren();
     for (const key of ["products", "tags"] as const) {
       for (const value of new Set(filter[key])) {
-        const name = key === "products" ? names.get(value) ?? value : value;
+        const name = key === "products" ? products.get(value)?.name ?? value : value;
         const label = (key === "products" ? "商品 " : "タグ ") + (name.trim() ? name : "空の条件");
         const chip = button(label + " ×", () => {
           change({ ...filter, [key]: filter[key].filter(v => v !== value) }, true);

@@ -158,6 +158,23 @@
   gap: .7rem;
 }
 
+.wardrobe-picker {
+  display: flex;
+  gap: .25rem;
+  min-width: 0;
+}
+
+.wardrobe-picker button {
+  flex: none;
+  background: var(--mist);
+  border-radius: .8rem;
+}
+
+.wardrobe-picker button:disabled {
+  color: #666478;
+  cursor: default;
+}
+
 .wardrobe-controls :is(input, select) {
   width: 100%;
   min-width: 0;
@@ -211,7 +228,7 @@
   padding: .3rem;
 }
 
-.wardrobe button:hover:not(.wardrobe-zoom) {
+.wardrobe button:enabled:hover:not(.wardrobe-zoom) {
   text-decoration: underline;
 }
 
@@ -221,11 +238,11 @@
     gap: .5rem;
   }
 
-  .wardrobe-controls select {
+  .wardrobe-picker {
     grid-column: 1 / -1;
   }
 
-  .wardrobe-controls button {
+  .wardrobe-controls > button {
     grid-area: 1 / 2;
   }
 }
