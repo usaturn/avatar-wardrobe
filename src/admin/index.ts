@@ -1,4 +1,5 @@
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
 import { setTimeout as wait } from "node:timers/promises";
 import type { AdminServer, Config, StartAdmin } from "../core/index.ts";
@@ -6,6 +7,11 @@ import { DataError } from "../data/index.ts";
 import { getState, RequestError, save, type BoothIO } from "./actions.ts";
 
 const limit = 64 * 1024 * 1024;
+const assets = new Map([
+  ["/", { file: "index.html", type: "text/html" }],
+  ["/admin.css", { file: "admin.css", type: "text/css" }],
+  ["/client.js", { file: "client.js", type: "text/javascript" }],
+]);
 const policy = "default-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self'; " +
   "connect-src 'self'; img-src 'self' blob:; base-uri 'none'; form-action 'none'";
 
@@ -46,7 +52,16 @@ export async function startServer(config: Config, port: number, io: BoothIO): Pr
       if (host !== address && host !== "localhost:" + req.socket.localPort) {
         throw new RequestError(403, "管理画面の URL を確認してください。");
       }
-      if (req.method === "GET" && req.url === "/api/state") return json(200, await getState(config));
+      if (req.method === "GET") {
+        if (req.url === "/api/state") return json(200, await getState(config));
+        const asset = assets.get(req.url ?? "");
+        if (asset) {
+          const bytes = await readFile(new URL(asset.file, import.meta.url));
+          res.writeHead(200, { "Content-Type": asset.type + "; charset=utf-8" });
+          res.end(bytes);
+          return;
+        }
+      }
       if (req.method !== "POST" || req.url !== "/api/save") throw new RequestError(404, "ページがありません。");
       if (origin !== "http://" + host || req.headers["x-wardrobe"] !== "save") {
         throw new RequestError(403, "管理画面から保存してください。");
