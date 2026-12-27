@@ -1,24 +1,47 @@
 {
-  "name": "avatar-wardrobe",
-  "private": true,
+  "name": "@usaturn/avatar-wardrobe",
+  "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "avatar-wardrobe": "scripts/package/dist/cli.mjs"
+  },
+  "files": [
+    "scripts/package/dist/cli.mjs",
+    "scripts/package/dist/site.mjs",
+    "scripts/package/dist/index.html",
+    "scripts/package/dist/admin.css",
+    "scripts/package/dist/client.js",
+    "src/pages/index.astro",
+    "src/gallery/Gallery.astro",
+    "src/gallery/gallery.css",
+    "src/gallery/card.ts",
+    "src/gallery/index.ts",
+    "src/search/index.ts",
+    "src/core/index.ts",
+    "src/core/input.ts",
+    "src/core/public.ts"
+  ],
   "scripts": {
     "check": "tsc --noEmit",
-    "test": "node --import tsx --test 'tests/**/*.test.ts'"
+    "test": "node --import tsx --test 'tests/**/*.test.ts'",
+    "prepack": "node scripts/package/build.mjs"
   },
   "dependencies": {
     "astro": "^7.5.3",
-    "csv-parse": "^7.0.3",
     "parse5": "^8.1.1",
+    "playwright": "1.66.1",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@types/node": "^24.19.5",
+    "csv-parse": "^7.0.3",
     "esbuild": "^0.28.2",
     "exiftool-vendored": "^39.6.0",
-    "playwright": "^1.66.1",
     "tsx": "^4.23.16",
     "typescript": "^6.0.3"
   }

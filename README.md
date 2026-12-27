@@ -2,6 +2,54 @@
 
 写真に写った衣装や小物を商品名で探せる静的ギャラリーです。手元で登録データを編集し、ビルドしたサイトだけを HTTP で配信します。
 
+## npm で使う
+
+Node.js 24 と npm を使います。以下は npm への公開後の手順です。
+インストールするパッケージは `@usaturn/avatar-wardrobe`、起動するコマンドは `avatar-wardrobe` です。
+自分の写真用に空のディレクトリを作り、その中で実行してください。
+
+```sh
+npm init -y
+npm install @usaturn/avatar-wardrobe
+npx --no-install playwright install chromium
+npx avatar-wardrobe init
+npx avatar-wardrobe admin --port 0
+```
+
+Chromium は一部の PNG の色を保って縮小するために使います。
+管理画面は手元の `127.0.0.1` だけで開きます。表示された URL をブラウザで開き、
+「商品」で使った衣装などを登録します。「写真」で画像と商品を選び、保存してください。
+終了は Ctrl+C です。`--port 0` で空きポートを選び、省略すると 4322 を使います。
+
+設定は `private/config.json` です。別の場所を使う場合は初期化から毎回
+`npx avatar-wardrobe init --config "自分の写真/config.json"` のように指定します。
+相対パスは設定ファイルのあるディレクトリを基準に解決します。
+初期設定では `data/` に辞書と写真表、`photos/` に原本を保存します。
+`init` は不足分だけを作ります。写真や設定を含む `private/` は Git の管理から外し、別途バックアップしてください。
+再インストールで消える `node_modules/` 内は指定できません。
+
+BOOTH の商品をまとめて登録する場合は、`private/data/imports.tsv` の見出しの下に
+商品ページの HTTPS URL を 1 行ずつ書きます。タブ区切りの 2 列目に分類、3 列目に表示名を指定できます。
+通常は登録済みの商品をスキップします。元のタイトルなどを再取得するときだけ `--refresh` を付けます。
+失敗した URL と原因は標準エラーに出ます。成功分は保存され、一部でも失敗すると終了コードは非 0 になります。
+
+```sh
+npx avatar-wardrobe import
+npx avatar-wardrobe import --refresh
+```
+
+登録後に `npx avatar-wardrobe build` で静的サイトを作ります。ビルドに BOOTH への接続は不要です。
+HTTP で公開するのは、表示された出力先（既定では `private/dist/`）の中身だけです。
+サブパスで配信する場合は、設定に `{"base":"/album/test/"}` のように指定して再ビルドします。
+
+本体の更新時は同じ作業ディレクトリで次を実行します。写真や辞書は引き続き使えます。
+
+```sh
+npm install @usaturn/avatar-wardrobe@latest
+npx --no-install playwright install chromium
+npx avatar-wardrobe build
+```
+
 ## サンプルで始める
 
 [agent-workspace](https://github.com/usaturn/agent-workspace) の Dev Container で Node.js 24 と npm を使います。
