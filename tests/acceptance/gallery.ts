@@ -125,35 +125,37 @@ async function checkGallery(page: Page, config: Config, expected: Expected) {
   await checkCards("追加後", photos.slice(0, 48).map(p => p.alt), photos.length);
   await checkZoom(page, config, expected);
 
-  function checkUrl(params: Record<string, string>) {
-    const actual = [...new URL(page.url()).searchParams].sort();
+  async function checkUrl(params: Record<string, string>) {
+    // replaceState の通知が Playwright に届く前でも、画面側では URL が更新済み。
+    const search = await page.evaluate(() => location.search);
+    const actual = [...new URLSearchParams(search)].sort();
     console.log("URL の条件", actual);
     assert.deepEqual(actual, Object.entries(params).sort());
   }
   const alts = (numbers: number[]) => numbers.map(n => photos[n - 1].alt);
   assert.equal(await cards.getByAltText(photos.at(-1)!.alt, { exact: true }).count(), 0);
   await query.fill(lastProduct.name);
-  checkUrl({ q: lastProduct.name });
+  await checkUrl({ q: lastProduct.name });
   await checkCards("末尾検索", alts(positions.last));
   await query.fill("");
-  checkUrl({});
+  await checkUrl({});
 
   async function add(name: string, value: string) {
     await page.getByRole("combobox", { name, exact: true }).selectOption(value);
     await page.getByRole("button", { name: name + "を追加", exact: true }).click();
   }
   await add("商品", product.id);
-  checkUrl({ product: product.id });
+  await checkUrl({ product: product.id });
   await checkCards("商品", alts(positions.product));
   await page.getByRole("button", { name: "すべて解除" }).click();
   await add("一般タグ", tag);
-  checkUrl({ tag });
+  await checkUrl({ tag });
   await checkCards("タグ", alts(positions.tag));
   await add("商品", product.id);
 
   async function checkBoth(name: string) {
     await cards.first().waitFor();
-    checkUrl({ product: product.id, tag });
+    await checkUrl({ product: product.id, tag });
     assert.equal(await query.inputValue(), "");
     const chips = page.getByRole("group", { name: "選択中の条件" }).getByRole("button");
     const labels = await chips.allInnerTexts();
