@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { request } from "node:http";
+import { connect } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
+import { startAdmin } from "../../src/admin/index.ts";
+import { loadConfig } from "../../src/core/node.ts";
 import { readSnapshot } from "../../src/data/index.ts";
 import { fixture, pageFor } from "./fixture.ts";
 
@@ -94,4 +98,26 @@ test("商品番号の取り違えと自作品の再取得を拒み、番号だ�
   const added = (await readSnapshot(config)).data.products.find(product => product.name === manual.name);
   assert.equal(added?.id, "booth-123");
   assert.equal(requested.length, 0);
+});
+
+test("ブラウザが先に開いたままの未使用の接続があっても終了できる", async () => {
+  const server = await startAdmin(await loadConfig("samples/config.json"), 0);
+  const client = connect(Number(new URL(server.url).port), "127.0.0.1");
+  let closing: Promise<void> | undefined;
+  try {
+    await once(client, "connect");
+    // 先の接続をサーバーが受け入れてから終了する。
+    await (await fetch(server.url + "/api/state")).json();
+    let timedOut = false;
+    client.setTimeout(1500, () => {
+      timedOut = true;
+      client.destroy();
+    });
+    closing = server.close();
+    await closing;
+    assert.ok(!timedOut);
+  } finally {
+    client.destroy();
+    if (!closing) await server.close();
+  }
 });

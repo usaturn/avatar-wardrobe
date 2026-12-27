@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage } from "node:http";
+import type { Socket } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import type { AdminServer, Config, StartAdmin } from "../core/index.ts";
 import { DataError } from "../data/index.ts";
@@ -38,7 +39,9 @@ async function readForm(req: IncomingMessage) {
 
 export async function startServer(config: Config, port: number, io: BoothIO): Promise<AdminServer> {
   let saving = false;
+  const pending = new Set<Socket>();
   const server = createServer(async (req, res) => {
+    pending.delete(req.socket);
     res.setHeader("Content-Security-Policy", policy);
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "no-store");
@@ -80,13 +83,21 @@ export async function startServer(config: Config, port: number, io: BoothIO): Pr
       else json(500, { ok: false, message: "処理中にエラーが発生しました。" });
     }
   });
+  // Node の close() は Chromium が先に開いてまだ要求を送っていない接続を待ち続ける。
+  server.on("connection", socket => {
+    pending.add(socket);
+    socket.once("close", () => pending.delete(socket));
+  });
   server.listen(port, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("待受ポートを確認できません。");
   return {
     url: "http://127.0.0.1:" + address.port,
-    close: () => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())),
+    close: () => new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      for (const socket of pending) socket.destroy();
+    }),
   };
 }
 
