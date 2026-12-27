@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { appendFile, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TestContext } from "node:test";
@@ -23,6 +23,14 @@ function reject(cwd: string, bin: string, args: string[], env = process.env) {
 }
 
 async function checkPaths(cwd: string, bin: string) {
+  // 設定を省略しても、登録先のリンクをたどって初期ファイルを作らない。
+  const settings = join(cwd, "empty.json");
+  await writeFile(settings, "{}");
+  const outside = await mkdtemp(join(cwd, "outside-"));
+  await symlink(outside, (await loadConfig(settings)).dataRoot, "dir");
+  reject(cwd, bin, ["init", "--config", settings]);
+  assert.deepEqual(await readdir(outside), []);
+
   const path = join(cwd, "作業 用", "設定", "config.json");
   reject(cwd, bin, ["init", "--config", path, "--config", path]);
   reject(cwd, bin, ["init", "--config", "--refresh"]);

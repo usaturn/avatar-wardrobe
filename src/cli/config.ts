@@ -57,13 +57,14 @@ export async function configure(path: string, init: boolean): Promise<Config> {
   const config = await loadConfig(file);
   // loadConfig はリンクを解決するため、指定された側のパスも確認する。
   const input = JSON.parse(new TextDecoder().decode(await readFile(file)));
-  for (const key of ["dataRoot", "photoRoot", "outputRoot", "cacheRoot"] as const) {
+  const roots = [
+    ["dataRoot", "data"], ["photoRoot", "photos"], ["outputRoot", "dist"], ["cacheRoot", ".cache"],
+  ] as const;
+  for (const [key, fallback] of roots) {
     outsideModules(config[key]);
-    if (input[key] !== undefined) {
-      const given = resolve(dirname(file), input[key]);
-      outsideModules(given);
-      if (init && given !== config[key]) throw new Error(given + " はリンクを含むため初期化できません");
-    }
+    const given = resolve(dirname(file), input[key] ?? fallback);
+    outsideModules(given);
+    if (init && given !== config[key]) throw new Error(given + " はリンクを含むため初期化できません");
   }
   if (init) await initialize(config);
   return config;
