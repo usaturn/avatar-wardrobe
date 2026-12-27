@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { appendFile, readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, readdir, writeFile } from "node:fs/promises";
 import { request } from "node:http";
 import { connect } from "node:net";
 import { join } from "node:path";
 import { test } from "node:test";
+import sharp from "sharp";
 import { startAdmin } from "../../src/admin/index.ts";
 import { loadConfig } from "../../src/core/node.ts";
 import { readSnapshot } from "../../src/data/index.ts";
@@ -98,6 +99,32 @@ test("商品番号の取り違えと自作品の再取得を拒み、番号だ�
   const added = (await readSnapshot(config)).data.products.find(product => product.name === manual.name);
   assert.equal(added?.id, "booth-123");
   assert.equal(requested.length, 0);
+});
+
+test("登録済みの BOOTH 商品の手入力と、入力中の外部変更を区別する", async t => {
+  const { origin, state, config } = await fixture(t);
+  const before = await readSnapshot(config);
+  const { version } = await state();
+  const product = before.data.products.find(p => p.id.startsWith("booth-"))!;
+  const operation = { ...manual, number: product.id.slice("booth-".length) };
+  assert.equal((await post(origin, version, operation)).status, 400);
+  assert.deepEqual((await readSnapshot(config)).files, before.files);
+  await appendFile(join(config.dataRoot, "products", product.id + ".json"), "\n");
+  assert.equal((await post(origin, version, operation)).status, 409);
+});
+
+test("公開できない動画 WebP は写真ファイルも行も追加しない", async t => {
+  const { origin, state, config } = await fixture(t);
+  const before = await readSnapshot(config);
+  const photos = await readdir(config.photoRoot);
+  const bytes = await sharp(Buffer.concat([Buffer.alloc(300), Buffer.alloc(300, 255)]), {
+    raw: { width: 10, height: 20, channels: 3, pageHeight: 10 },
+  }).webp({ delay: [80, 80] }).toBuffer();
+  const operation = { kind: "addPhoto", image: "動く写真.webp", products: [], tags: "", caption: "" };
+  const response = await post(origin, (await state()).version, operation, undefined, bytes);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await readdir(config.photoRoot), photos);
+  assert.deepEqual((await readSnapshot(config)).data.photos, before.data.photos);
 });
 
 test("ブラウザが先に開いたままの未使用の接続があっても終了できる", async () => {

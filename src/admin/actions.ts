@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { z } from "zod";
 import { importBooth } from "../booth/index.ts";
 import {
@@ -6,6 +7,7 @@ import {
   type Config, type Edit, type ImportOptions, type ImportReport, type ImportRow, type Product, type Snapshot,
 } from "../core/index.ts";
 import { readSnapshot } from "../data/index.ts";
+import { sanitize } from "../images/sanitize.ts";
 import { saveEdits } from "../store/index.ts";
 
 export type BoothIO = Pick<ImportOptions, "fetch" | "wait">;
@@ -100,8 +102,13 @@ async function prepare(
       });
       return { changes: report.changes, report };
     }
-    case "addProduct":
-      return { changes: [{ kind: input.kind, product: newProduct(input) }] };
+    case "addProduct": {
+      const added = newProduct(input);
+      if (data.products.some(p => p.id === added.id)) {
+        invalid("この BOOTH 商品は登録済みです。商品一覧から " + added.id + " を選んで編集してください。");
+      }
+      return { changes: [{ kind: input.kind, product: added }] };
+    }
     case "updateProduct": {
       const { id, name, category, aliases } = input;
       return { changes: [{ kind: input.kind, id, product: { ...product(id), name, category, aliases } }] };
@@ -110,8 +117,16 @@ async function prepare(
       if (!file?.size) invalid("写真を1枚選んでください。");
       const { image, products, tags, caption } = input;
       products.forEach(product);
+      const bytes = Buffer.from(await file.arrayBuffer());
+      try {
+        // 公開側と同じ形式検査とデコードを行う。写真ルートには元のバイト列を保存する。
+        const clean = sanitize(bytes, await sharp(bytes).metadata());
+        await sharp(clean).stats();
+      } catch {
+        invalid("写真を読み取れません。JPEG・PNG・WebP の静止画を選んでください。");
+      }
       const row = { image, products: products.join("|"), tags, caption };
-      return { changes: [{ kind: input.kind, row, bytes: await file.bytes() }] };
+      return { changes: [{ kind: input.kind, row, bytes }] };
     }
     case "updatePhoto": {
       const photo = data.photos.find(p => p.id === input.id) ?? invalid("登録済みの写真を選んでください。");
