@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
+import { buildSite } from "../../src/build/index.ts";
 import { importProducts } from "../../src/build/import.ts";
+import { PublicIndexSchema } from "../../src/core/index.ts";
 import { readSnapshot } from "../../src/data/index.ts";
 import { cli, expectFailure, sample } from "./sample.ts";
 
@@ -40,6 +42,12 @@ test("取得失敗の後も追加し、手動補完した商品と重複行を�
   const { data } = await readSnapshot(config);
   assert.deepEqual(data.products.find(p => p.id === manual.id), manual);
   assert.ok(data.products.some(p => p.url === addedUrl));
+  const built = await buildSite(config);
+  assert.equal(built.outputRoot, config.outputRoot);
+  assert.equal(built.photoCount, data.photos.length);
+  assert.equal(built.productCount, data.products.length);
+  const index = PublicIndexSchema.parse(JSON.parse(await readFile(join(built.outputRoot, "photos.json"), "utf8")));
+  assert.ok(index.products.some(p => p.id === manual.id && p.name === manual.name));
 });
 
 test("明示した更新で一覧の商品の掲載情報だけを差し替える", async t => {
